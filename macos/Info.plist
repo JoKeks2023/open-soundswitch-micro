@@ -6,8 +6,8 @@
     <key>CFBundleName</key><string>Micro DMX</string>
     <key>CFBundleExecutable</key><string>MicroDMX</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>VERSION</string>
-    <key>CFBundleVersion</key><string>VERSION</string>
+    <key>CFBundleShortVersionString</key><string>$(MARKETING_VERSION)</string>
+    <key>CFBundleVersion</key><string>$(MARKETING_VERSION)</string>
     <key>CFBundleDevelopmentRegion</key><string>en</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSUIElement</key><true/>

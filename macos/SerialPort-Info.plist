@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleName</key>
+	<string>Micro DMX</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundlePackageType</key>
+	<string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(MARKETING_VERSION)</string>
+	<key>CFBundleVersion</key>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>OSBundleUsageDescription</key>
+	<string>Makes the SoundSwitch interface available as a serial port for lighting software.</string>
+	<key>IOKitPersonalities</key>
+	<dict>
+		<key>SerialCable</key>
+		<dict>
+			<key>CFBundleIdentifier</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>CFBundleIdentifierKernel</key>
+			<string>com.apple.kpi.iokit</string>
+			<key>IOClass</key>
+			<string>IOUserService</string>
+			<key>IOProviderClass</key>
+			<string>IOUserResources</string>
+			<key>IOResourceMatch</key>
+			<string>IOKit</string>
+			<key>IOMatchCategory</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>IOUserClass</key>
+			<string>SerialCable</string>
+			<key>IOUserServerName</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>SoftwareEndProperties</key>
+			<dict>
+				<key>CFBundleIdentifierKernel</key>
+				<string>com.apple.driver.driverkit.serial</string>
+				<key>IOClass</key>
+				<string>IOUserSerial</string>
+				<key>IOUserClass</key>
+				<string>SerialPort</string>
+				<key>IOUserServerName</key>
+				<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+				<key>CableEnd</key>
+				<integer>0</integer>
+				<key>IOTTYBaseName</key>
+				<string>usbserial-</string>
+				<key>IOTTYSuffix</key>
+				<string>SoundSwitch</string>
+			</dict>
+			<key>DriverEndProperties</key>
+			<dict>
+				<key>CFBundleIdentifierKernel</key>
+				<string>com.apple.driver.driverkit.serial</string>
+				<key>IOClass</key>
+				<string>IOUserSerial</string>
+				<key>IOUserClass</key>
+				<string>SerialPort</string>
+				<key>IOUserServerName</key>
+				<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+				<key>CableEnd</key>
+				<integer>1</integer>
+				<key>IOTTYBaseName</key>
+				<string>microdmx</string>
+				<key>IOTTYSuffix</key>
+				<string></string>
+			</dict>
+		</dict>
+	</dict>
+</dict>
+</plist>

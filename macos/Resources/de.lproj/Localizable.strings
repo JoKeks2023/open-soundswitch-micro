@@ -27,3 +27,9 @@
 "Universe" = "Universum";
 "Other…" = "Andere …";
 "Apply" = "Übernehmen";
+"With a serial port, Lightkey finds the interface like any other USB DMX interface." = "Mit einem seriellen Port findet Lightkey das Interface wie jedes andere USB-DMX-Interface.";
+"Add Serial Port" = "Seriellen Port hinzufügen";
+"Remove Serial Port" = "Seriellen Port entfernen";
+"Turn on “Micro DMX” under Login Items & Extensions > Driver Extensions in System Settings." = "Schalte „Micro DMX“ in den Systemeinstellungen unter „Anmeldeobjekte & Erweiterungen > Treibererweiterungen“ ein.";
+"Restart this Mac to finish the change to the serial port." = "Starte diesen Mac neu, um die Änderung am seriellen Port abzuschließen.";
+"Available in Lightkey as a USB DMX interface" = "In Lightkey als USB-DMX-Interface verfügbar";

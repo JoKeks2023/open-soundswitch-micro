@@ -5,6 +5,8 @@
   end_to_end.py sacn      DMX from an OLA server over sACN on this computer, like from Lightkey
   end_to_end.py ola       DMX through an OLA server, such as the one that comes with Lightkey
   end_to_end.py hardware  the same with the real interface; all channels stay at zero
+  end_to_end.py extension the ports of the macOS driver extension, then "ola" through them; needs the
+                          extension, an unplugged interface and no running lighting software
 
 Neither needs root nor touches the settings of installed lighting software.
 Do not run "ola" and "hardware" at the same time: OLA locks ports by name.
@@ -216,11 +218,52 @@ def test_sacn(folder):
     driver.stop()
 
 
-def test_ola(folder, options, slots, seconds):
+def test_extension():
+    """Bytes sent into one port come out of the other one."""
+    import fcntl, select, termios, tty
+
+    def open_port(name):
+        port = os.open("/dev/" + name, os.O_RDWR | os.O_NONBLOCK | os.O_NOCTTY)
+        fcntl.ioctl(port, termios.TIOCEXCL)
+        tty.setraw(port)
+        settings = termios.tcgetattr(port)
+        settings[2] |= termios.CLOCAL | termios.CREAD
+        termios.tcsetattr(port, termios.TCSANOW, settings)
+        return port
+
+    def carrier(port):
+        return bool(struct.unpack("I", fcntl.ioctl(port, termios.TIOCMGET, bytes(4)))[0] & termios.TIOCM_CAR)
+
+    def transfer(source, target, data):
+        received, sent, end = bytearray(), 0, time.time() + 15
+        while len(received) < len(data) and time.time() < end:
+            readable, writable, _ = select.select([target], [source] if sent < len(data) else [], [], 0.5)
+            if writable:
+                sent += os.write(source, data[sent:sent + 4096])
+            if readable:
+                received += os.read(target, 65536)
+        if received != data:
+            sys.exit(f"FAILED: sent {len(data)} bytes, received {len(received)}, equal: {data.startswith(received)}")
+
+    driver_end = open_port("cu.microdmx")
+    wait_for("carrier without a program at the other end", lambda: not carrier(driver_end), 2)
+    for attempt in (1, 2):
+        software_end = open_port(PORT_NAME)
+        wait_for("no carrier although a program opened the port", lambda: carrier(driver_end), 2)
+        for size in (1, 5, 518, 5180, 300_000):
+            transfer(software_end, driver_end, os.urandom(size))
+            transfer(driver_end, software_end, os.urandom(size))
+        os.close(software_end)
+        wait_for("carrier although the program closed the port", lambda: not carrier(driver_end), 2)
+        print(f"ok: round {attempt}, both directions")
+    os.close(driver_end)
+
+
+def test_ola(folder, options, slots, seconds, port_folder=None):
     config = write_ola_config(folder)
     open(f"{config}/ola-usbserial.conf", "w").write(
-        f"device_dir = {folder}\ndevice_prefix = {PORT_NAME[:-11]}\nenabled = true\npro_fps_limit = 190\n")
-    port = f"{folder}/{PORT_NAME}"
+        f"device_dir = {port_folder or folder}\ndevice_prefix = {PORT_NAME[:-11]}\nenabled = true\npro_fps_limit = 190\n")
+    port = f"{port_folder or folder}/{PORT_NAME}"
     driver = Driver(folder, "--serial", port, "--sacn", "off", *options)
     # olad scans at launch and then only every 20 s, so the port has to exist first.
     wait_for("no port, is the interface plugged in?", lambda: os.path.lexists(port))
@@ -248,7 +291,7 @@ def test_ola(folder, options, slots, seconds):
         if received < 25 or sent < 35 or driver.levels() != slots or after["source"]["kind"] != "serial":
             sys.exit(f"FAILED: DMX did not arrive correctly: {after}")
     driver.stop()
-    if os.path.lexists(port):
+    if not port_folder and os.path.lexists(port):
         sys.exit("FAILED: the port was left behind")
 
 
@@ -258,6 +301,9 @@ with tempfile.TemporaryDirectory() as folder:
             case ["network"]: test_network(folder)
             case ["sacn"]: test_sacn(folder)
             case ["ola"]: test_ola(folder, ["--simulate"], PATTERN, 3)
+            case ["extension"]:
+                test_extension()
+                test_ola(folder, ["--simulate"], PATTERN, 3, "/dev")
             case ["hardware"]: test_ola(folder, [], bytes(512), 4)
             case _: sys.exit(__doc__)
     except SystemExit as error:

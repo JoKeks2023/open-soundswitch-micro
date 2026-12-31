@@ -55,3 +55,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: SIGN_IDENTITY=- macos/build.sh
+      - name: Compile the app with the driver extension
+        run: >
+          xcodebuild -project macos/MicroDMX.xcodeproj -scheme MicroDMX -configuration Release
+          -destination 'generic/platform=macOS' -derivedDataPath build/xcode -quiet build CODE_SIGNING_ALLOWED=NO

@@ -1,0 +1,41 @@
+#ifndef SerialPort_h
+#define SerialPort_h
+
+#include <SerialDriverKit/IOUserSerial.iig>
+
+/// One end of the cable: a serial port in /dev without hardware behind it.
+class SerialPort : public IOUserSerial {
+public:
+    bool init() override;
+    void free() override;
+    kern_return_t Start(IOService *provider) override;
+    kern_return_t Stop(IOService *provider) override;
+
+    kern_return_t ConnectQueues(IOBufferMemoryDescriptor **ifmd,
+                                IOMemoryDescriptor **rxqmd, IOMemoryDescriptor **txqmd,
+                                IOMemoryDescriptor *in_rxqmd, IOMemoryDescriptor *in_txqmd,
+                                uint32_t in_rxqoffset, uint32_t in_txqoffset,
+                                uint8_t in_rxqlogsz, uint8_t in_txqlogsz) override;
+    kern_return_t DisconnectQueues() override;
+    void TxDataAvailable() override;
+    void RxFreeSpaceAvailable() override;
+
+    kern_return_t HwActivate() override;
+    kern_return_t HwDeactivate() override;
+    kern_return_t HwResetFIFO(bool tx, bool rx) override;
+    kern_return_t HwSendBreak(bool sendBreak) override;
+    kern_return_t HwProgramUART(uint32_t baudRate, uint8_t nDataBits, uint8_t nHalfStopBits,
+                                uint8_t parity) override;
+    kern_return_t HwProgramBaudRate(uint32_t baudRate) override;
+    kern_return_t HwProgramMCR(bool dtr, bool rts) override;
+    kern_return_t HwGetModemStatus(bool *cts, bool *dsr, bool *ri, bool *dcd) override;
+    kern_return_t HwProgramLatencyTimer(uint32_t latency) override;
+    kern_return_t HwProgramFlowControl(uint32_t arg, uint8_t xon, uint8_t xoff) override;
+
+    /// Empties the send buffer into the other port; without an open other port the bytes are lost.
+    void SendTo(SerialPort *other) LOCALONLY;
+    void SetOtherEndOpen(bool open) LOCALONLY;
+    void Unmap() LOCALONLY;
+};
+
+#endif

@@ -8,12 +8,13 @@ struct PanelView: View {
         VStack(alignment: .leading, spacing: 12) {
             if let status = model.status {
                 StatusSection(status: status, blackout: model.blackout)
+                SerialPortSection(port: model.serialPort, error: status.serialError)
                 Divider()
                 ListenSection(title: "Art-Net", listen: status.config.artnet, range: 0...32767,
                               error: status.artnetError) { new in model.change { $0.artnet = new } }
                 ListenSection(title: "sACN", listen: status.config.sacn, range: 1...63999,
                               error: status.sacnError) { new in model.change { $0.sacn = new } }
-                if status.config.sacn.mode != .off, status.source == nil {
+                if status.serialPort == nil, status.config.sacn.mode != .off, status.source == nil {
                     note("Lightkey: patch the output universe to sACN \(status.config.sacn.universe) under Manage Fixtures.")
                 }
                 if status.config.artnet.mode == .network || status.config.sacn.mode == .network {
@@ -63,6 +64,9 @@ struct PanelView: View {
             Menu {
                 if model.service != .missing {
                     Button("Remove Driver") { Task { await model.removeDriver() } }
+                }
+                if model.serialPort.state == .installed {
+                    Button("Remove Serial Port", action: model.serialPort.remove)
                 }
                 Button("Quit (Driver Keeps Running)") { NSApp.terminate(nil) }
             } label: {
@@ -115,6 +119,44 @@ private struct StatusSection: View {
         case let source? where source.kind == .artnet: note("Controlled over Art-Net by \(source.address)")
         case let source?: note("Controlled over sACN by \(source.name) (\(source.address))")
         }
+    }
+}
+
+private struct SerialPortSection: View {
+    let port: SerialPort
+    let error: String?
+
+    var body: some View {
+        switch port.state {
+        case .notIncluded:
+            EmptyView()
+        case .missing, .installing:
+            VStack(alignment: .leading, spacing: 6) {
+                note("With a serial port, Lightkey finds the interface like any other USB DMX interface.")
+                Button("Add Serial Port", action: port.install)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(port.state == .installing)
+                problem
+            }
+        case .needsApproval:
+            VStack(alignment: .leading, spacing: 6) {
+                note("Turn on “Micro DMX” under Login Items & Extensions > Driver Extensions in System Settings.")
+                Button("Open System Settings", action: SMAppService.openSystemSettingsLoginItems)
+                    .buttonStyle(.borderedProminent)
+            }
+        case .needsRestart:
+            note("Restart this Mac to finish the change to the serial port.")
+        case .installed:
+            VStack(alignment: .leading, spacing: 6) {
+                note("Available in Lightkey as a USB DMX interface")
+                if let error { note("\(error)") }
+                problem
+            }
+        }
+    }
+
+    @ViewBuilder private var problem: some View {
+        if let problem = port.problem { note("\(problem)") }
     }
 }
 

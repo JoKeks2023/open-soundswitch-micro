@@ -25,13 +25,15 @@ const USAGE: &str = "\
 ssmicro - driver and network node for the SoundSwitch DMX Micro Interface
 
 ssmicro run [options]
-    --sacn MODE[:UNIVERSE]     off, local (this computer only) or network; default off, universe 1
+    --sacn MODE[:UNIVERSE]     off, local (this computer only) or network; universe 1;
+                               default on macOS local, otherwise off
     --artnet MODE[:UNIVERSE]   the same for Art-Net; default off, universe 0
     --config FILE              load settings from FILE and save changes there
     --simulate                 pretend that an interface is connected
     --verbose                  print frame rates
   macOS and Linux:
-    --serial PATH              path of the virtual USB port (default needs root)
+    --serial PATH              path of the virtual USB port; default on Linux is
+                               /dev/ttyUSB-SoundSwitch (needs root), on macOS none
     --no-serial                no virtual USB port
     --control PATH             socket for the menu bar app and `ssmicro status`
 
@@ -91,7 +93,7 @@ fn run(arguments: &[String]) {
     let mut simulate = false;
     let mut verbose = false;
     #[cfg(unix)]
-    let mut serial_path = Some(serial::DEFAULT_PATH.to_string());
+    let mut serial_path = serial::DEFAULT_PATH.map(str::to_string);
     #[cfg(unix)]
     let mut control_path = None;
 

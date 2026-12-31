@@ -39,7 +39,8 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Config {
-            sacn: Listen { mode: Reach::Off, universe: 1 },
+            // On macOS this is how programs reach the interface, there is no virtual USB port.
+            sacn: Listen { mode: if cfg!(target_os = "macos") { Reach::Local } else { Reach::Off }, universe: 1 },
             artnet: Listen { mode: Reach::Off, universe: 0 },
         }
     }

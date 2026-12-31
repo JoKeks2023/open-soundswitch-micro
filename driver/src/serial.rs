@@ -13,11 +13,11 @@ use std::time::{Duration, Instant};
 use crate::hub::{log, Hub, Kind, Source};
 use crate::widget::{Event, Widget};
 
-/// The prefixes are the ones OLA searches for.
+/// OLA searches for this prefix. macOS does not let anybody, not even root, add links to /dev.
 #[cfg(target_os = "macos")]
-pub const DEFAULT_PATH: &str = "/dev/cu.usbserial-SoundSwitch";
+pub const DEFAULT_PATH: Option<&str> = None;
 #[cfg(not(target_os = "macos"))]
-pub const DEFAULT_PATH: &str = "/dev/ttyUSB-SoundSwitch";
+pub const DEFAULT_PATH: Option<&str> = Some("/dev/ttyUSB-SoundSwitch");
 
 const PRIORITY: u8 = 100;
 

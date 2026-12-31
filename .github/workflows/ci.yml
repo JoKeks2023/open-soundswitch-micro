@@ -28,8 +28,21 @@ jobs:
           sudo apt-get update -q && sudo apt-get install -qy ola
           sudo systemctl stop olad || true
           python3 tests/end_to_end.py ola
+          python3 tests/end_to_end.py sacn
         env:
           SSMICRO: driver/target/release/ssmicro
+      - name: Installed service with the packaged OLA server
+        if: runner.os == 'Linux'
+        run: |
+          sudo cp driver/target/release/ssmicro /usr/local/bin/
+          sudo sed 's/ run / run --simulate /' linux/ssmicro.service | sudo tee /etc/systemd/system/ssmicro.service
+          sudo systemctl enable --now ssmicro
+          sleep 2
+          ssmicro status
+          ls -l /dev/ttyUSB-SoundSwitch
+          sudo systemctl restart olad
+          for i in $(seq 30); do ola_dev_info | grep 'DMX Micro Interface' && exit 0; sleep 1; done
+          ola_dev_info; sudo journalctl -u olad -u ssmicro --no-pager | tail -50; exit 1
       - uses: actions/upload-artifact@v7
         with:
           name: ssmicro-${{ runner.os }}

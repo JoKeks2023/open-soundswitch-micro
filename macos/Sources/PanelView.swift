@@ -13,6 +13,9 @@ struct PanelView: View {
                               error: status.artnetError) { new in model.change { $0.artnet = new } }
                 ListenSection(title: "sACN", listen: status.config.sacn, range: 1...63999,
                               error: status.sacnError) { new in model.change { $0.sacn = new } }
+                if status.config.sacn.mode != .off, status.source == nil {
+                    note("Lightkey: patch the output universe to sACN \(status.config.sacn.universe) under Manage Fixtures.")
+                }
                 if status.config.artnet.mode == .network || status.config.sacn.mode == .network {
                     note(model.addresses.isEmpty
                         ? "This Mac is not connected to a network."
@@ -101,9 +104,6 @@ private struct StatusSection: View {
                         Button("All Channels Off", action: blackout).controlSize(.small)
                     }
                 }
-                if let error = status.serialError {
-                    note("Not available as a USB interface: \(error)")
-                }
             }
         }
     }
@@ -111,7 +111,7 @@ private struct StatusSection: View {
     private var source: some View {
         switch status.source {
         case nil: note("Not receiving DMX")
-        case let source? where source.kind == .serial: note("Controlled over USB on this Mac")
+        case let source? where source.kind == .serial: note("Controlled over the virtual serial port")
         case let source? where source.kind == .artnet: note("Controlled over Art-Net by \(source.address)")
         case let source?: note("Controlled over sACN by \(source.name) (\(source.address))")
         }

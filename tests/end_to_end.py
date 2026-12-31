@@ -2,6 +2,7 @@
 """End-to-end checks of the driver.
 
   end_to_end.py network   sACN, Art-Net, discovery and settings with a simulated interface
+  end_to_end.py sacn      DMX from an OLA server over sACN on this computer, like from Lightkey
   end_to_end.py ola       DMX through an OLA server, such as the one that comes with Lightkey
   end_to_end.py hardware  the same with the real interface; all channels stay at zero
 
@@ -102,11 +103,12 @@ def test_network(folder):
         time.sleep(0.6)
         driver.ask(cmd="blackout")
 
+    configure()
     for _ in range(10):
         sends(sacn(1, PATTERN), "127.0.0.1", 5568)
     if any(driver.levels()):
         sys.exit("FAILED: received although everything is off")
-    print("ok: nothing is received by default")
+    print("ok: nothing is received when switched off")
 
     configure(sacn_mode="local", sacn_universe=3)
     arrives("sACN unicast from this computer", sacn(3, PATTERN), ("127.0.0.1", 5568))
@@ -176,16 +178,50 @@ def call(sock, call_id, method, payload, stream=False):
         sock.recv(size, socket.MSG_WAITALL)
 
 
-def test_ola(folder, options, slots, seconds):
+def write_ola_config(folder):
     config = folder + "/conf"
     os.mkdir(config)
     for plugin in ("artnet dummy e131 espnet ftdidmx gpio karate kinet milinst nanoleaf opendmx openpixelcontrol osc "
                    "pathport renard sandnet shownet spi stageprofi usbdmx uartdmx").split():
         open(f"{config}/ola-{plugin}.conf", "w").write("enabled = false\n")
+    open(f"{config}/ola-usbserial.conf", "w").write("enabled = false\n")
+    return config
+
+
+def test_sacn(folder):
+    config = write_ola_config(folder)
+    # The settings that Lightkey 6.2 writes.
+    open(f"{config}/ola-e131.conf", "w").write(
+        "enabled = true\nrevision = 0.46\ninput_ports = 5\noutput_ports = 32\ndscp = 0\nip = \n"
+        "draft_discovery = false\nprepend_hostname = false\nignore_preview = false\n")
+    driver = Driver(folder, "--simulate", "--no-serial", "--sacn", "local:1")
+    log_path = folder + "/olad.log"
+    with open(log_path, "w") as log:
+        server = subprocess.Popen([OLAD, "-c", config, "-l", "3", "-r", str(RPC_PORT), "--no-http"],
+                                  stdout=log, stderr=log)
+    try:
+        wait_for("OLA does not start", lambda: "Installed device: E1.31" in open(log_path).read())
+        sock = socket.create_connection(("127.0.0.1", RPC_PORT), 3)
+        call(sock, 1, "PatchPort", num(1, 1) + num(2, 1) + num(3, 0) + num(4, 1) + num(5, 1))
+        for i in range(120):
+            call(sock, i + 2, "StreamDmxData", num(1, 1) + blob(2, PATTERN), stream=True)
+            time.sleep(0.025)
+        status = driver.ask(cmd="status")
+        if driver.levels() != PATTERN or status["frames_received"] < 80:
+            sys.exit(f"FAILED: DMX did not arrive correctly: {status}")
+        print(f"ok: {status['frames_received']} frames from {status['source']}")
+    finally:
+        server.terminate()
+        server.wait(5)
+    driver.stop()
+
+
+def test_ola(folder, options, slots, seconds):
+    config = write_ola_config(folder)
     open(f"{config}/ola-usbserial.conf", "w").write(
         f"device_dir = {folder}\ndevice_prefix = {PORT_NAME[:-11]}\nenabled = true\npro_fps_limit = 190\n")
     port = f"{folder}/{PORT_NAME}"
-    driver = Driver(folder, "--serial", port, *options)
+    driver = Driver(folder, "--serial", port, "--sacn", "off", *options)
     # olad scans at launch and then only every 20 s, so the port has to exist first.
     wait_for("no port, is the interface plugged in?", lambda: os.path.lexists(port))
     for attempt in (1, 2):  # the second round is "the lighting software was restarted"
@@ -220,6 +256,7 @@ with tempfile.TemporaryDirectory() as folder:
     try:
         match sys.argv[1:]:
             case ["network"]: test_network(folder)
+            case ["sacn"]: test_sacn(folder)
             case ["ola"]: test_ola(folder, ["--simulate"], PATTERN, 3)
             case ["hardware"]: test_ola(folder, [], bytes(512), 4)
             case _: sys.exit(__doc__)

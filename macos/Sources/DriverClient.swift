@@ -23,8 +23,6 @@ struct DriverStatus: Decodable, Equatable {
     var version: String
     var device: Device?
     var deviceError: String?
-    var serialPort: String?
-    var serialError: String?
     var sacnError: String?
     var artnetError: String?
     var source: Source?

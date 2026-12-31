@@ -1,7 +1,10 @@
+// The control socket and the virtual port, which use the rest of it, do not exist on Windows.
+#[cfg_attr(not(unix), allow(dead_code))]
 mod hub;
 mod network;
 mod packets;
 mod usb;
+#[cfg(any(unix, test))]
 mod widget;
 
 #[cfg(unix)]

@@ -82,6 +82,9 @@ def test_network(folder):
     config_file = folder + "/config.json"
     driver = Driver(folder, "--simulate", "--no-serial", "--config", config_file)
     out = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    if lan_address() == "127.0.0.1" or os.environ.get("CI") and sys.platform == "darwin":
+        # No usable network: send multicast over the loopback interface.
+        out.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton("127.0.0.1"))
 
     def sends(packet, *address):
         out.sendto(packet, address)
@@ -221,8 +224,9 @@ with tempfile.TemporaryDirectory() as folder:
             case ["hardware"]: test_ola(folder, [], bytes(512), 4)
             case _: sys.exit(__doc__)
     except SystemExit as error:
-        if error.code and os.path.exists(folder + "/driver.log"):
-            print("--- driver log\n" + open(folder + "/driver.log").read())
+        for name in sorted(os.listdir(folder)) if error.code else []:
+            if name.endswith(".log"):
+                print(f"--- {name}\n" + open(f"{folder}/{name}").read()[-3000:])
         raise
     finally:
         subprocess.run(["pkill", "-P", str(os.getpid())])

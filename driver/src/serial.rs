@@ -21,6 +21,13 @@ pub const DEFAULT_PATH: &str = "/dev/ttyUSB-SoundSwitch";
 
 const PRIORITY: u8 = 100;
 
+enum Input<'a> {
+    Data(&'a [u8]),
+    Nothing,
+    /// Nobody has the port open.
+    Closed,
+}
+
 struct Port {
     path: String,
     master: OwnedFd,
@@ -61,22 +68,20 @@ impl Port {
         Ok(Port { path: path.to_string(), master })
     }
 
-    /// Waits up to 100 ms. An empty result means that nothing arrived.
-    fn read<'a>(&self, buffer: &'a mut [u8]) -> &'a [u8] {
+    /// Waits up to 100 ms.
+    fn read<'a>(&self, buffer: &'a mut [u8]) -> Input<'a> {
         let mut poll = libc::pollfd { fd: self.master.as_raw_fd(), events: libc::POLLIN, revents: 0 };
         // SAFETY: valid pointers and lengths for the duration of the calls.
         let count = unsafe {
             if libc::poll(&mut poll, 1, 100) <= 0 {
-                return &[];
+                return Input::Nothing;
             }
             libc::read(self.master.as_raw_fd(), buffer.as_mut_ptr().cast(), buffer.len())
         };
-        if count <= 0 {
-            // Nobody has the port open.
-            std::thread::sleep(Duration::from_millis(50));
-            return &[];
+        match count {
+            1.. => Input::Data(&buffer[..count as usize]),
+            _ => Input::Closed,
         }
-        &buffer[..count as usize]
     }
 
     /// Replies are a few bytes. If they do not fit, the software is not reading and will ask again.
@@ -96,6 +101,7 @@ pub fn run(hub: Arc<Hub>, path: String, stop: Arc<AtomicBool>) {
     let source = Source { kind: Kind::Serial, name: String::new(), address: String::new(), id: vec![] };
     let mut buffer = [0; 4096];
     let mut last_error = String::new();
+    let mut announced = None;
     while !stop.load(Ordering::Relaxed) {
         let Some(device) = hub.device() else {
             std::thread::sleep(Duration::from_millis(200));
@@ -114,11 +120,27 @@ pub fn run(hub: Arc<Hub>, path: String, stop: Arc<AtomicBool>) {
             }
         };
         last_error.clear();
-        log(&format!("available as {path}"));
+        if announced != Some(device.serial.clone()) {
+            log(&format!("available as {path}"));
+            announced = Some(device.serial.clone());
+        }
         hub.set_serial(Some(path.clone()), None);
         let mut widget = Widget::new(&device.serial);
+        let mut used = false;
         while !stop.load(Ordering::Relaxed) && hub.device().is_some() {
-            for event in widget.receive(port.read(&mut buffer)) {
+            let data = match port.read(&mut buffer) {
+                Input::Data(data) => data,
+                Input::Nothing => continue,
+                // The software quit. Linux keeps its exclusive lock on the pseudo terminal for as
+                // long as our side is open, so the next program needs a new one.
+                Input::Closed if used => break,
+                Input::Closed => {
+                    std::thread::sleep(Duration::from_millis(50));
+                    continue;
+                }
+            };
+            used = true;
+            for event in widget.receive(data) {
                 match event {
                     Event::Reply(bytes) => port.write(&bytes),
                     Event::Dmx(slots) => hub.receive(source.clone(), PRIORITY, &slots, Instant::now()),
@@ -126,7 +148,10 @@ pub fn run(hub: Arc<Hub>, path: String, stop: Arc<AtomicBool>) {
             }
         }
         hub.release(Kind::Serial);
-        hub.set_serial(None, None);
+        if hub.device().is_none() {
+            hub.set_serial(None, None);
+            announced = None;
+        }
     }
 }
 

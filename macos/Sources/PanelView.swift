@@ -54,7 +54,7 @@ struct PanelView: View {
 
     private var footer: some View {
         HStack {
-            Toggle("Open at Login", isOn: Binding(get: { model.opensAtLogin }, set: model.setOpensAtLogin))
+            Toggle("Open at Login", isOn: Binding(get: { model.opensAtLogin }, set: { model.setOpensAtLogin($0) }))
                 .toggleStyle(.checkbox)
             Spacer()
             Menu {

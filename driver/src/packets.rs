@@ -2,8 +2,8 @@
 
 use std::net::Ipv4Addr;
 
-use crate::widget::MANUFACTURER_ID;
-
+/// From the ESTA range for prototypes: this is neither Enttec nor a registered manufacturer.
+pub const MANUFACTURER_ID: u16 = 0x7FF0;
 pub const SACN_PORT: u16 = 5568;
 pub const ARTNET_PORT: u16 = 6454;
 const ARTNET_ID: &[u8; 8] = b"Art-Net\0";

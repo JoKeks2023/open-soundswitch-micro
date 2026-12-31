@@ -1,6 +1,7 @@
 //! The serial protocol of the Enttec DMX USB Pro, plus the OLA extension messages for names.
 //! Frame: 0x7E, label, length (little endian, 2 bytes), data, 0xE7
 
+use crate::packets::MANUFACTURER_ID;
 use crate::usb::SLOTS;
 
 const START: u8 = 0x7E;
@@ -12,8 +13,6 @@ const GET_SERIAL: u8 = 10;
 const GET_MANUFACTURER: u8 = 77;
 const GET_DEVICE: u8 = 78;
 
-/// From the ESTA range for prototypes: this is neither Enttec nor a registered manufacturer.
-pub const MANUFACTURER_ID: u16 = 0x7FF0;
 /// Below 2.4 on purpose: software then does not try RDM, which this hardware cannot do.
 const FIRMWARE: u16 = 0x0100;
 

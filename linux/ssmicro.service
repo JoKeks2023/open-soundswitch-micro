@@ -1,0 +1,13 @@
+# cp ssmicro /usr/local/bin/ && cp ssmicro.service /etc/systemd/system/
+# systemctl enable --now ssmicro
+[Unit]
+Description=SoundSwitch DMX Micro Interface driver
+After=network.target
+
+[Service]
+ExecStart=/usr/local/bin/ssmicro run --config /var/lib/ssmicro/config.json --control /run/ssmicro.sock
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

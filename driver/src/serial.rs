@@ -1,0 +1,147 @@
+//! A pseudo terminal under a fixed path that looks like a serial USB DMX interface.
+//! It exists while the interface is plugged in. A link inside /dev needs root.
+
+use std::ffi::{CStr, CString};
+use std::fs;
+use std::io;
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+use std::os::unix::fs::{symlink, FileTypeExt, PermissionsExt};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use crate::hub::{log, Hub, Kind, Source};
+use crate::widget::{Event, Widget};
+
+/// The prefixes are the ones OLA searches for.
+#[cfg(target_os = "macos")]
+pub const DEFAULT_PATH: &str = "/dev/cu.usbserial-SoundSwitch";
+#[cfg(not(target_os = "macos"))]
+pub const DEFAULT_PATH: &str = "/dev/ttyUSB-SoundSwitch";
+
+const PRIORITY: u8 = 100;
+
+struct Port {
+    path: String,
+    master: OwnedFd,
+}
+
+impl Port {
+    fn open(path: &str) -> Result<Port, String> {
+        let failed = |what: &str| format!("{what}: {}", io::Error::last_os_error());
+        // SAFETY: plain libc calls; the descriptor is owned by `master` right after the check.
+        let (master, target) = unsafe {
+            let fd = libc::posix_openpt(libc::O_RDWR | libc::O_NOCTTY);
+            if fd < 0 {
+                return Err(failed("cannot create a pseudo terminal"));
+            }
+            let master = OwnedFd::from_raw_fd(fd);
+            let name = if libc::grantpt(fd) == 0 && libc::unlockpt(fd) == 0 {
+                libc::ptsname(fd)
+            } else {
+                std::ptr::null_mut()
+            };
+            if name.is_null() {
+                return Err(failed("cannot set up the pseudo terminal"));
+            }
+            libc::fcntl(fd, libc::F_SETFL, libc::fcntl(fd, libc::F_GETFL) | libc::O_NONBLOCK);
+            libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC);
+            (master, CStr::from_ptr(name).to_string_lossy().into_owned())
+        };
+        // Real serial ports are usable without root as well.
+        fs::set_permissions(&target, fs::Permissions::from_mode(0o666)).map_err(|e| format!("{target}: {e}"))?;
+        // Replace a link left over from a crash, but never a real device or file.
+        if let Ok(existing) = fs::symlink_metadata(path) {
+            if !existing.file_type().is_symlink() {
+                return Err(format!("{path} already exists and is not ours"));
+            }
+            let _ = fs::remove_file(path);
+        }
+        symlink(&target, path).map_err(|e| format!("cannot create {path}: {e}"))?;
+        Ok(Port { path: path.to_string(), master })
+    }
+
+    /// Waits up to 100 ms. An empty result means that nothing arrived.
+    fn read<'a>(&self, buffer: &'a mut [u8]) -> &'a [u8] {
+        let mut poll = libc::pollfd { fd: self.master.as_raw_fd(), events: libc::POLLIN, revents: 0 };
+        // SAFETY: valid pointers and lengths for the duration of the calls.
+        let count = unsafe {
+            if libc::poll(&mut poll, 1, 100) <= 0 {
+                return &[];
+            }
+            libc::read(self.master.as_raw_fd(), buffer.as_mut_ptr().cast(), buffer.len())
+        };
+        if count <= 0 {
+            // Nobody has the port open.
+            std::thread::sleep(Duration::from_millis(50));
+            return &[];
+        }
+        &buffer[..count as usize]
+    }
+
+    /// Replies are a few bytes. If they do not fit, the software is not reading and will ask again.
+    fn write(&self, bytes: &[u8]) {
+        // SAFETY: valid pointer and length.
+        unsafe { libc::write(self.master.as_raw_fd(), bytes.as_ptr().cast(), bytes.len()) };
+    }
+}
+
+impl Drop for Port {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.path);
+    }
+}
+
+pub fn run(hub: Arc<Hub>, path: String, stop: Arc<AtomicBool>) {
+    let source = Source { kind: Kind::Serial, name: String::new(), address: String::new(), id: vec![] };
+    let mut buffer = [0; 4096];
+    let mut last_error = String::new();
+    while !stop.load(Ordering::Relaxed) {
+        let Some(device) = hub.device() else {
+            std::thread::sleep(Duration::from_millis(200));
+            continue;
+        };
+        let port = match Port::open(&path) {
+            Ok(port) => port,
+            Err(error) => {
+                if error != last_error {
+                    log(&error);
+                    hub.set_serial(None, Some(error.clone()));
+                    last_error = error;
+                }
+                std::thread::sleep(Duration::from_secs(1));
+                continue;
+            }
+        };
+        last_error.clear();
+        log(&format!("available as {path}"));
+        hub.set_serial(Some(path.clone()), None);
+        let mut widget = Widget::new(&device.serial);
+        while !stop.load(Ordering::Relaxed) && hub.device().is_some() {
+            for event in widget.receive(port.read(&mut buffer)) {
+                match event {
+                    Event::Reply(bytes) => port.write(&bytes),
+                    Event::Dmx(slots) => hub.receive(source.clone(), PRIORITY, &slots, Instant::now()),
+                }
+            }
+        }
+        hub.release(Kind::Serial);
+        hub.set_serial(None, None);
+    }
+}
+
+/// Removes a socket left over from a crash, but nothing else.
+pub fn remove_stale_socket(path: &str) {
+    if fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_socket()) {
+        let _ = fs::remove_file(path);
+    }
+}
+
+pub fn make_public(path: &str) -> io::Result<()> {
+    let path = CString::new(path)?;
+    // SAFETY: valid C string.
+    match unsafe { libc::chmod(path.as_ptr(), 0o666) } {
+        0 => Ok(()),
+        _ => Err(io::Error::last_os_error()),
+    }
+}

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key><string>com.jorisconrad.microdmx.driver</string>
+    <key>BundleProgram</key><string>Contents/MacOS/ssmicro</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>ssmicro</string>
+        <string>run</string>
+        <string>--config</string>
+        <string>/Library/Application Support/Micro DMX/config.json</string>
+        <string>--control</string>
+        <string>/var/run/ssmicro.sock</string>
+    </array>
+    <key>RunAtLoad</key><true/>
+    <key>KeepAlive</key><true/>
+    <key>ProcessType</key><string>Interactive</string>
+    <key>StandardOutPath</key><string>/Library/Logs/Micro DMX.log</string>
+    <key>StandardErrorPath</key><string>/Library/Logs/Micro DMX.log</string>
+</dict>
+</plist>

@@ -1,0 +1,44 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  driver:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test --locked --manifest-path driver/Cargo.toml
+      - run: cargo build --release --locked --manifest-path driver/Cargo.toml
+      - name: End-to-end, network
+        if: runner.os != 'Windows'
+        run: python3 tests/end_to_end.py network
+        env:
+          SSMICRO: driver/target/release/ssmicro
+      - name: End-to-end, OLA
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -qy ola
+          sudo systemctl stop olad || true
+          python3 tests/end_to_end.py ola
+        env:
+          SSMICRO: driver/target/release/ssmicro
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ssmicro-${{ runner.os }}
+          path: |
+            driver/target/release/ssmicro
+            driver/target/release/ssmicro.exe
+  mac-app:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: SIGN_IDENTITY=- macos/build.sh

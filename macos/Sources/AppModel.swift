@@ -11,10 +11,12 @@ final class AppModel {
     private(set) var addresses: [String] = []
     private(set) var opensAtLogin = false
     var problem: String?
+    let serialPort = SerialPort()
 
     private let daemon = SMAppService.daemon(plistName: "com.jorisconrad.microdmx.driver.plist")
     private let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
     private var replacedOldDriver = false
+    private var secondsWithoutAnswer = 0
 
     init() {
         Task {
@@ -33,11 +35,15 @@ final class AppModel {
         }
         opensAtLogin = SMAppService.mainApp.status == .enabled
         addresses = Self.localAddresses()
+        serialPort.refresh()
         let new = try? await DriverClient.status()
         if new != status { status = new }
 
-        // After an app update the old driver is still running.
-        if service == .enabled, let running = status?.version, running != version, !replacedOldDriver {
+        // After an app update the old driver is still running. If the app was replaced in the
+        // meantime, macOS cannot find the driver any more until it is registered again.
+        secondsWithoutAnswer = service == .enabled && status == nil ? secondsWithoutAnswer + 1 : 0
+        let isOld = status.map { $0.version != version } ?? false
+        if service == .enabled, isOld || secondsWithoutAnswer > 15, !replacedOldDriver {
             replacedOldDriver = true
             await removeDriver()
             installDriver()

@@ -33,7 +33,8 @@ ssmicro run [options]
     --verbose                  print frame rates
   macOS and Linux:
     --serial PATH              path of the virtual USB port; default on Linux is
-                               /dev/ttyUSB-SoundSwitch (needs root), on macOS none
+                               /dev/ttyUSB-SoundSwitch (needs root), on macOS the
+                               port of the driver extension, if installed
     --no-serial                no virtual USB port
     --control PATH             socket for the menu bar app and `ssmicro status`
 

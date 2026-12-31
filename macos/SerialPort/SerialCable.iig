@@ -1,0 +1,24 @@
+#ifndef SerialCable_h
+#define SerialCable_h
+
+#include <DriverKit/IOService.iig>
+
+class SerialPort;
+
+/// A cable between two serial ports. What one end sends, the other end receives.
+class SerialCable : public IOService {
+public:
+    bool init() override;
+    void free() override;
+    kern_return_t Start(IOService *provider) override;
+    kern_return_t Stop(IOService *provider) override;
+
+    void Attach(SerialPort *port, uint32_t end) LOCALONLY;
+    void Detach(uint32_t end) LOCALONLY;
+    /// Moves waiting bytes from this end to the other one.
+    void Move(uint32_t from) LOCALONLY;
+    /// Tells the other end whether a program has this end open.
+    void SetOpen(uint32_t end, bool open) LOCALONLY;
+};
+
+#endif
